@@ -264,15 +264,20 @@
   }), { rootMargin: '0px 0px -8% 0px' });
   document.querySelectorAll('.reveal').forEach((el, i) => { el.style.transitionDelay = (i % 4) * 70 + 'ms'; io.observe(el); });
 
-  // ---------- бронь: свободна ли машина на даты — спрашиваем CRM ----------
-  const dlg = $('#book'), from = $('#dFrom'), to = $('#dTo'), status = $('#bookStatus'), lead = $('#bookLead');
+  // ---------- бронь: машина и даты → данные клиента → заявка на сервер ----------
+  // Заявка уходит на свой сервер (POST /api/booking). Он пересчитывает цену по CRM, присылает карточку
+  // в Telegram и по кнопке «Взять в работу» заводит клиента и бронь в НикCRM.
+  const dlg = $('#book'), from = $('#dFrom'), to = $('#dTo'), fT = $('#dFromT'), tT = $('#dToT');
+  const status = $('#bookStatus'), step1 = $('#bookStep1'), step2 = $('#bookStep2'), form = $('#bookForm');
+  const nextBtn = $('#bookNext'), errBox = $('#bookError'), done = $('#bookDone'), send = $('#bookSend');
+  const BOOKING_API = '/api/booking';
   let picked = null;
   function photo(i) {
     $('#bookImg').src = picked.gallery[i];
     [...$('#bookThumbs').children].forEach((t, j) => t.classList.toggle('on', j === i));
   }
-  let asked = 0, Q = null, WHERE = [];
-  const pick = $('#dPick'), drop = $('#dDrop'), go = $('#bookGo');
+  let asked = 0, Q = null, WHERE = [], sum = 0;
+  const pick = $('#dPick'), drop = $('#dDrop');
   const OFFICE = 'Офис проката (ул. Маршала Борзова, 65А)';
   const dm = (v) => v.split('-').reverse().slice(0, 2).join('.');
   function wherePlaces() {
@@ -288,43 +293,42 @@
   function calc() {
     if (!Q) return;
     const [pa, pb] = WHERE[+pick.value] || [OFFICE, 0], [da, db] = WHERE[+drop.value] || [OFFICE, 0];
-    const total = Q.rent + pb + db;
+    sum = Q.rent + pb + db;
     $('#bookCalc').innerHTML = `
-      <div><span>Аренда, ${Q.days} сут</span><b>${rub(Q.rent)}</b></div>
+      <div><span>Аренда, ${Q.days} сут${Q.price ? ` × ${rub(Q.price)}` : ''}</span><b>${rub(Q.rent)}</b></div>
       <div><span>Получение: ${pa}</span><b>${pb ? rub(pb) : 'бесплатно'}</b></div>
       <div><span>Возврат: ${da}</span><b>${db ? rub(db) : 'бесплатно'}</b></div>
-      <div class="book__total"><span>Итого</span><b>${rub(total)}</b></div>
-      <div class="book__dep"><span>Залог</span><b>${Q.dep ? rub(Q.dep) : 'от 5 000 до 30 000 ₽'}</b></div>
+      <div class="book__total"><span>Итого</span><b>${rub(sum)}</b></div>
+      <div class="book__dep"><span>Залог</span><b>${Q.dep ? rub(Q.dep) : 'уточнит менеджер'}</b></div>
       <small>Залог возвращается сразу при сдаче автомобиля, наличными. В итог он не входит.</small>`;
-    Q.text = `Здравствуйте! Хочу забронировать ${picked.name} с ${dm(from.value)} ${Q.tA} по ${dm(to.value)} ${Q.tB} (${Q.days} сут).\n`
-      + `Получение: ${pa}. Возврат: ${da}.\n`
-      + `Аренда ${rub(Q.rent)}${pb ? ` + подача ${rub(pb)}` : ''}${db ? ` + возврат ${rub(db)}` : ''} = ${rub(total)}.`
-      + `\nЗалог ${Q.dep ? rub(Q.dep) : 'по условиям'} — возвращается сразу при сдаче автомобиля, наличными.`;
+    nextBtn.disabled = false;
   }
   pick.addEventListener('change', calc); drop.addEventListener('change', calc);
+  fT.addEventListener('change', check); tT.addEventListener('change', check);
   async function check() {
-    const days = rentDays(from.value, '10:00', to.value, '10:00');
-    Q = null; go.hidden = true;
-    if (!from.value || !to.value || days < 1) { status.className = 'book__status'; status.textContent = 'Выберите даты — покажем, свободна ли машина.'; lead.hidden = true; return; }
-    const n = ++asked, tA = range?.from === from.value ? range.fromT : '10:00', tB = range?.to === to.value ? range.toT : '10:00';
-    status.className = 'book__status'; status.textContent = 'Проверяем даты…'; lead.hidden = true;
+    const tA = fT.value || '10:00', tB = tT.value || '10:00';
+    const days = rentDays(from.value, tA, to.value, tB);
+    Q = null; nextBtn.disabled = true; $('#bookCalc').innerHTML = '';
+    if (!from.value || !to.value || days < 1) { status.className = 'book__status'; status.textContent = 'Выберите даты — покажем, свободна ли машина.'; return; }
+    const n = ++asked;
+    status.className = 'book__status'; status.textContent = 'Проверяем даты…';
     const x = await crm(stamp(from.value, tA), stamp(to.value, tB));
     if (n !== asked) return;
-    if (!x) { status.className = 'book__status busy'; status.innerHTML = '<b>Не получилось проверить даты</b>Напишите нам в Telegram или Max, или позвоните: +7 (929) 166‑77‑00.'; return; }
+    if (!x) { status.className = 'book__status busy'; status.innerHTML = '<b>Не получилось проверить даты</b>Позвоните: <a href="tel:+79291667700">+7 (929) 166-77-00</a>.'; return; }
     const c = (x.cars || []).find((k) => k.model === picked.id);
     const freeAlt = (x.cars || []).filter((k) => k.free && k.model !== picked.id).map((k) => MODELS.find((m) => m.id === k.model)?.name).filter(Boolean);
     if (!c || !c.free) {
       status.className = 'book__status busy';
-      status.innerHTML = `<b>На эти даты машина занята</b>${freeAlt.length ? `Свободны: ${[...new Set(freeAlt)].join(' или ')}. <a href="#fleet" id="seeFree">Показать свободные</a>` : 'Попробуйте другие даты или напишите нам.'}`;
-      if (!freeAlt.length) { lead.hidden = true; return; }
-      $('#seeFree').addEventListener('click', () => { dlg.close(); fFrom.value = from.value; fTo.value = to.value; $('#when').requestSubmit(); });
-      lead.hidden = true; return;
+      status.innerHTML = `<b>На эти даты машина занята</b>${freeAlt.length ? `Свободны: ${[...new Set(freeAlt)].join(' или ')}. <a href="#fleet" id="seeFree">Показать свободные</a>` : 'Попробуйте другие даты или позвоните: <a href="tel:+79291667700">+7 (929) 166-77-00</a>.'}`;
+      if (!freeAlt.length) return;
+      $('#seeFree').addEventListener('click', () => { dlg.close(); fFrom.value = from.value; fTo.value = to.value; fFromT.value = tA; fToT.value = tB; $('#when').requestSubmit(); });
+      return;
     }
     const price = c.prices[tierOf(c.days)];
     status.className = 'book__status ok';
     Q = { days: c.days, price, rent: c.total || c.days * price, tA, tB, dep: c.deposit || 0 };
     status.innerHTML = `<b>Свободна ✓</b>${c.days} сут × ${rub(price)} = <span class="sum">${rub(Q.rent)}</span>`;
-    calc(); lead.hidden = false;
+    calc();
   }
   function openBook(id) {
     picked = MODELS.find((m) => m.id === id);
@@ -338,27 +342,72 @@
     $('#bookImg').style.objectPosition = real && !own ? real.pos : '50% 50%';
     photo(real && !own ? real.cover : 0);
     from.value = range ? range.from : fFrom.value; to.value = range ? range.to : fTo.value;
+    fT.value = range && range.from === from.value ? range.fromT : (fFromT.value || '10:00');
+    tT.value = range && range.to === to.value ? range.toT : (fToT.value || '10:00');
     from.min = to.min = iso(new Date());
+    form.hidden = false; done.hidden = true; step1.hidden = false; step2.hidden = true; errBox.hidden = true;
     WHERE = wherePlaces();
     check(); dlg.showModal();
   }
   document.addEventListener('click', (e) => { const id = e.target.closest('[data-book]')?.dataset.book; if (id) openBook(id); });
   $('#bookClose').addEventListener('click', () => dlg.close());
+  $('#bookDoneClose').addEventListener('click', () => dlg.close());
   dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); });
   from.addEventListener('change', check); to.addEventListener('change', check);
-  // Бронь — через мессенджер или звонок: сайт не собирает имён и телефонов.
-  // Перед переходом — предупреждение о предоплате; текст заявки готов заранее (Telegram подставит его сам, для Max копируем).
-  document.addEventListener('click', (e) => {
-    const a = e.target.closest('.js-send');
-    if (!a || !picked || !Q?.text) return;
-    e.preventDefault();
-    const tg = a.dataset.app === 'Telegram';
-    $('#goOn').href = tg ? `https://t.me/nikprokat?text=${encodeURIComponent(Q.text)}` : a.href;
-    $('#goOn').textContent = `Продолжить в ${a.dataset.app}`;
-    $('#goNote').textContent = tg ? 'Текст заявки с машиной, датами и расчётом подставится в чат — останется отправить.'
-      : 'Текст заявки с машиной, датами и расчётом скопируется — вставьте его в чат и отправьте.';
-    lead.hidden = true; go.hidden = false;
+
+  // Шаг 2: данные клиента. Обязательны ФИО, телефон и согласие; паспорт и права — по желанию.
+  const method = $('#cMethod'), contact = $('#cContact'), agree = $('#cAgree');
+  function syncContact() {
+    const m = method.value;
+    $('#cContactLabel').textContent = m === 'telegram' ? 'Ник в Telegram' : m === 'whatsapp' ? 'Номер WhatsApp' : 'Удобное время для звонка';
+    contact.placeholder = m === 'telegram' ? '@username' : m === 'whatsapp' ? '+7 (999) 123-45-67' : 'например, после 18:00';
+  }
+  method.addEventListener('change', syncContact); syncContact();
+  function fail(msg, sel) {
+    errBox.textContent = msg; errBox.hidden = false;
+    if (sel) { const el = $(sel); el.focus(); el.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
+  }
+  nextBtn.addEventListener('click', () => {
+    if (!Q) return;
+    step1.hidden = true; step2.hidden = false; errBox.hidden = true;
+    $('#cName').focus();
   });
-  $('#goOn').addEventListener('click', () => { navigator.clipboard?.writeText(Q?.text || '').catch(() => {}); setTimeout(() => { go.hidden = true; lead.hidden = false; }, 400); });
-  $('#goBack').addEventListener('click', () => { go.hidden = true; lead.hidden = false; });
+  $('#bookBack').addEventListener('click', () => { step2.hidden = true; step1.hidden = false; errBox.hidden = true; });
+
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    errBox.hidden = true;
+    const full = $('#cName').value.trim().replace(/\s+/g, ' ');
+    const phone = $('#cPhone').value.trim();
+    if (full.split(' ').filter(Boolean).length < 2) return fail('Укажите фамилию и имя.', '#cName');
+    if (phone.replace(/\D/g, '').length < 10) return fail('Проверьте номер телефона.', '#cPhone');
+    if (!agree.checked) return fail('Нужно согласие на обработку персональных данных.', '#cAgree');
+    if (!Q) { step2.hidden = true; step1.hidden = false; return fail('Выберите даты заново.', null); }
+    const [pa] = WHERE[+pick.value] || [OFFICE, 0], [da] = WHERE[+drop.value] || [OFFICE, 0];
+    const val = (s) => $(s).value.trim();
+    const body = {
+      car: picked.id, start: stamp(from.value, Q.tA), end: stamp(to.value, Q.tB), pickup: pa, dropoff: da,
+      client: {
+        full_name: full, phone, contact_method: method.value, contact: contact.value.trim(),
+        contract: {
+          passport_series: val('#pSeries'), passport_number: val('#pNumber'), passport_issued_date: val('#pDate'),
+          passport_issued: val('#pIssued'), registration: val('#pReg'), birth_date: val('#pBirth'),
+          driver_series: val('#lSeries'), driver_number: val('#lNumber'), driver_issued_date: val('#lDate'),
+          driver_expiry: val('#lExpiry'),
+        },
+      },
+    };
+    send.disabled = true; send.textContent = 'Отправляем…';
+    try {
+      const r = await fetch(BOOKING_API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      const x = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(x.detail || 'Не получилось отправить заявку.');
+      form.hidden = true; done.hidden = false;
+      $('#bookNo').textContent = x.id || '—';
+    } catch (ex) {
+      fail(`${ex.message || 'Не получилось отправить заявку.'} Позвоните: +7 (929) 166-77-00.`, null);
+    } finally {
+      send.disabled = false; send.textContent = 'Отправить заявку';
+    }
+  });
 })();

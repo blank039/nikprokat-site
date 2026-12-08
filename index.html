@@ -187,27 +187,62 @@
     <div class="book__body">
       <h3 id="bookName"></h3>
       <p class="muted" id="bookSub"></p>
-      <div class="book__dates">
-        <label>Начало<input type="date" id="dFrom"></label>
-        <label>Конец<input type="date" id="dTo"></label>
-      </div>
-      <div class="book__where">
-        <label>Где получить<select id="dPick"></select></label>
-        <label>Где сдать<select id="dDrop"></select></label>
-      </div>
-      <div class="book__status" id="bookStatus"></div>
-      <div class="book__lead" id="bookLead">
-        <div class="book__calc" id="bookCalc"></div>
-        <a class="btn btn--wide js-send" data-app="Telegram" href="https://t.me/nikprokat" target="_blank" rel="noopener"><svg class="i"><use href="#tg"/></svg> Забронировать в Telegram</a>
-        <a class="btn btn--wide btn--dark js-send" data-app="Max" href="https://web.max.ru/557016128" target="_blank" rel="noopener"><svg class="i"><use href="#max"/></svg> Забронировать в Max</a>
-        <a class="btn btn--wide btn--line" href="tel:+79291667700">Позвонить: +7 (929) 166-77-00</a>
-      </div>
-      <div class="book__go" id="bookGo" hidden>
-        <b>Перенаправляем вас для дальнейшего бронирования</b>
-        <p>Для бронирования нужно будет внести предоплату — её запросит менеджер. Предоплата идёт в счёт аренды автомобиля.</p>
-        <p class="book__note" id="goNote"></p>
-        <a class="btn btn--wide" id="goOn" href="#" target="_blank" rel="noopener">Продолжить</a>
-        <button class="btn btn--wide btn--line" type="button" id="goBack">Назад</button>
+      <form id="bookForm" novalidate>
+        <div class="book__step" id="bookStep1">
+          <div class="book__dates">
+            <label>Начало<input type="date" id="dFrom"></label>
+            <label>Время<input type="time" id="dFromT" value="10:00" step="900"></label>
+            <label>Конец<input type="date" id="dTo"></label>
+            <label>Время<input type="time" id="dToT" value="10:00" step="900"></label>
+          </div>
+          <div class="book__where">
+            <label>Где получить<select id="dPick"></select></label>
+            <label>Где сдать<select id="dDrop"></select></label>
+          </div>
+          <div class="book__status" id="bookStatus"></div>
+          <div class="book__calc" id="bookCalc"></div>
+          <button class="btn btn--wide" type="button" id="bookNext" disabled>Продолжить</button>
+        </div>
+        <div class="book__step" id="bookStep2" hidden>
+          <h4 class="book__h">Ваши данные</h4>
+          <div class="book__grid">
+            <label class="book__f book__f--wide">ФИО *<input id="cName" name="full_name" autocomplete="name" required maxlength="120" placeholder="Иванов Иван Иванович"></label>
+            <label class="book__f">Телефон *<input id="cPhone" name="phone" type="tel" autocomplete="tel" required maxlength="40" inputmode="tel" placeholder="+7 (999) 123-45-67"></label>
+            <label class="book__f">Как связаться<select id="cMethod" name="contact_method">
+              <option value="telegram">Telegram</option>
+              <option value="whatsapp">WhatsApp</option>
+              <option value="call">Звонок</option>
+            </select></label>
+            <label class="book__f book__f--wide"><span id="cContactLabel">Ник в Telegram</span><input id="cContact" name="contact" maxlength="80" placeholder="@username"></label>
+          </div>
+          <details class="book__passport">
+            <summary>Паспорт и права — необязательно, ускорит оформление</summary>
+            <div class="book__grid">
+              <label class="book__f">Серия паспорта<input id="pSeries" maxlength="20"></label>
+              <label class="book__f">Номер паспорта<input id="pNumber" maxlength="20"></label>
+              <label class="book__f">Дата выдачи<input id="pDate" type="date"></label>
+              <label class="book__f">Кем выдан<input id="pIssued" maxlength="200" placeholder="ОВД ..."></label>
+              <label class="book__f book__f--wide">Регистрация<input id="pReg" maxlength="200" placeholder="г. Калининград, ул. ..."></label>
+              <label class="book__f">Дата рождения<input id="pBirth" type="date"></label>
+              <label class="book__f">Серия прав<input id="lSeries" maxlength="20"></label>
+              <label class="book__f">Номер прав<input id="lNumber" maxlength="20"></label>
+              <label class="book__f">Права выданы<input id="lDate" type="date"></label>
+              <label class="book__f">Права действуют до<input id="lExpiry" type="date"></label>
+            </div>
+          </details>
+          <label class="book__agree"><input type="checkbox" id="cAgree" required> <span>Согласен с <a href="privacy.html" target="_blank" rel="noopener">политикой обработки персональных данных</a> и передачей данных для бронирования</span></label>
+          <div class="book__error" id="bookError" hidden></div>
+          <div class="book__actions">
+            <button class="btn btn--line" type="button" id="bookBack">Назад</button>
+            <button class="btn" type="submit" id="bookSend">Отправить заявку</button>
+          </div>
+        </div>
+      </form>
+      <div class="book__done" id="bookDone" hidden>
+        <b>Заявка принята</b>
+        <p>Номер заявки: <b id="bookNo"></b>. Мы проверим данные и свяжемся с вами в течение 15 минут в рабочее время.</p>
+        <p class="muted">Если нужно быстрее — звоните: <a href="tel:+79291667700">+7 (929) 166-77-00</a>.</p>
+        <button class="btn btn--wide" type="button" id="bookDoneClose">Понятно</button>
       </div>
     </div>
   </div>
