@@ -293,7 +293,7 @@
   function calc() {
     if (!Q) return;
     const [pa, pb] = WHERE[+pick.value] || [OFFICE, 0], [da, db] = WHERE[+drop.value] || [OFFICE, 0];
-    sum = Q.rent + pb + db;
+    sum = Q.rent + pb + db; Q.pb = pb; Q.db = db;
     $('#bookCalc').innerHTML = `
       <div><span>Аренда, ${Q.days} сут${Q.price ? ` × ${rub(Q.price)}` : ''}</span><b>${rub(Q.rent)}</b></div>
       <div><span>Получение: ${pa}</span><b>${pb ? rub(pb) : 'бесплатно'}</b></div>
@@ -405,9 +405,30 @@
       form.hidden = true; done.hidden = false;
       $('#bookNo').textContent = x.id || '—';
     } catch (ex) {
-      fail(`${ex.message || 'Не получилось отправить заявку.'} Позвоните: +7 (929) 166-77-00.`, null);
+      // Сервер заявок недоступен (например, сайт открыт на статическом хостинге) —
+      // не теряем заявку: отправляем её в Telegram с готовым текстом.
+      const tg = `https://t.me/nikprokat?text=${encodeURIComponent(telegramText())}`;
+      errBox.innerHTML = `<b>Не получилось отправить заявку на сервер.</b> `
+        + `Отправьте её в Telegram — откроется чат с готовым сообщением.<br>`
+        + `<a class="btn btn--wide" style="margin:10px 0" href="${tg}" target="_blank" rel="noopener">Отправить в Telegram</a> `
+        + `Или позвоните: <a href="tel:+79291667700">+7 (929) 166-77-00</a>.`;
+      errBox.hidden = false;
     } finally {
       send.disabled = false; send.textContent = 'Отправить заявку';
     }
   });
+
+  function telegramText() {
+    const [pa] = WHERE[+pick.value] || [OFFICE, 0], [da] = WHERE[+drop.value] || [OFFICE, 0];
+    const parts = [
+      `Здравствуйте! Хочу забронировать ${picked.name} с ${dm(from.value)} ${Q.tA} по ${dm(to.value)} ${Q.tB} (${Q.days} сут).`,
+      `Получение: ${pa}. Возврат: ${da}.`,
+      `Аренда ${rub(Q.rent)}${Q.pb ? ` + подача ${rub(Q.pb)}` : ''}${Q.db ? ` + возврат ${rub(Q.db)}` : ''}${Q.pb || Q.db ? ` = ${rub(sum)}` : ''}.`,
+      `Залог ${Q.dep ? rub(Q.dep) : 'по условиям'} — возвращается при сдаче автомобиля.`,
+      `Меня зовут ${$('#cName').value.trim()}, телефон ${$('#cPhone').value.trim()}.`,
+    ];
+    const m = method.value, c = contact.value.trim();
+    if (c) parts.push(`Связь: ${m === 'telegram' ? 'Telegram' : m === 'whatsapp' ? 'WhatsApp' : 'звонок'} — ${c}.`);
+    return parts.join('\n');
+  }
 })();
