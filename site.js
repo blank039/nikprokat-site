@@ -270,7 +270,7 @@
   const dlg = $('#book'), from = $('#dFrom'), to = $('#dTo'), fT = $('#dFromT'), tT = $('#dToT');
   const status = $('#bookStatus'), step1 = $('#bookStep1'), step2 = $('#bookStep2'), form = $('#bookForm');
   const nextBtn = $('#bookNext'), errBox = $('#bookError'), done = $('#bookDone'), send = $('#bookSend');
-  const BOOKING_API = '/api/booking';
+  const BOOKING_API = 'https://45-159-249-88.sslip.io/api/booking';
   let picked = null;
   function photo(i) {
     $('#bookImg').src = picked.gallery[i];
